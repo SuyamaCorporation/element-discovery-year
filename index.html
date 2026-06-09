@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>元素発見年タイムライン＆クイズ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-zinc-50 text-zinc-800 min-h-screen">
+<main class="max-w-5xl mx-auto p-6">
+  <header class="mb-6">
+    <h1 class="text-2xl font-bold">元素発見年タイムライン＆クイズ</h1>
+    <p class="text-sm text-zinc-600 mt-1">主要元素 32 種の発見年・発見者をタイムライン表示。発見時代区分の 4 択クイズ（古代 / 錬金術 / 18世紀 / 19世紀 / 20-21世紀）。</p>
+  </header>
+
+  <section class="bg-white rounded-lg shadow p-5 mb-5" aria-labelledby="cfg-h">
+    <h2 id="cfg-h" class="text-lg font-semibold mb-3">設定</h2>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div>
+        <label for="era" class="block text-sm font-medium mb-1">時代フィルタ</label>
+        <select id="era" class="w-full border rounded px-3 py-2">
+          <option value="all">全時代</option>
+          <option value="ancient">古代（〜紀元前）</option>
+          <option value="alchemy">錬金術時代（〜1700）</option>
+          <option value="c18">18世紀（1701-1800）</option>
+          <option value="c19">19世紀（1801-1900）</option>
+          <option value="modern">20-21世紀（1901-）</option>
+        </select>
+      </div>
+      <div>
+        <label for="mode" class="block text-sm font-medium mb-1">出題モード</label>
+        <select id="mode" class="w-full border rounded px-3 py-2">
+          <option value="elem2era">元素 → 発見時代</option>
+          <option value="elem2person">元素 → 発見者</option>
+          <option value="year2elem">発見年 → 元素</option>
+        </select>
+      </div>
+      <div class="flex items-end gap-2">
+        <button id="newQ" class="px-4 py-2 bg-amber-600 text-white rounded hover:bg-amber-700">新しい問題</button>
+        <button id="resetHist" class="px-3 py-2 bg-zinc-200 rounded hover:bg-zinc-300 text-sm">履歴クリア</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="bg-white rounded-lg shadow p-5 mb-5" aria-labelledby="quiz-h" aria-live="polite">
+    <h2 id="quiz-h" class="text-lg font-semibold mb-3">問題</h2>
+    <div id="qText" class="text-lg font-medium mb-2"></div>
+    <div id="qSub" class="text-sm text-zinc-600 mb-3"></div>
+    <div id="choices" class="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="選択肢"></div>
+    <div id="feedback" class="mt-3 text-sm" role="status"></div>
+  </section>
+
+  <section class="bg-white rounded-lg shadow p-5 mb-5" aria-labelledby="stat-h">
+    <h2 id="stat-h" class="text-lg font-semibold mb-3">統計（直近30問）</h2>
+    <div class="grid grid-cols-3 gap-3 text-sm">
+      <div class="bg-zinc-100 p-3 rounded"><div class="text-zinc-500">出題</div><div id="s-total" class="text-lg font-bold">0</div></div>
+      <div class="bg-emerald-50 p-3 rounded"><div class="text-zinc-500">正答</div><div id="s-correct" class="text-lg font-bold text-emerald-700">0</div></div>
+      <div class="bg-amber-50 p-3 rounded"><div class="text-zinc-500">正答率</div><div id="s-rate" class="text-lg font-bold text-amber-700">-</div></div>
+    </div>
+  </section>
+
+  <section class="bg-white rounded-lg shadow p-5 mb-5" aria-labelledby="tl-h">
+    <h2 id="tl-h" class="text-lg font-semibold mb-3">発見年タイムライン</h2>
+    <div class="overflow-x-auto">
+      <div id="timeline" class="relative h-40 min-w-[700px] border-l border-b border-zinc-300"></div>
+    </div>
+    <div id="tooltip" class="hidden absolute bg-zinc-900 text-zinc-100 text-xs px-2 py-1 rounded shadow pointer-events-none z-50"></div>
+    <p class="text-xs text-zinc-500 mt-2">点にカーソルを合わせると元素名・発見年・発見者が表示されます。横軸: 紀元前〜2010年（簡略目盛）。</p>
+  </section>
+
+  <section class="bg-white rounded-lg shadow p-5 mb-5" aria-labelledby="list-h">
+    <h2 id="list-h" class="text-lg font-semibold mb-3">収録元素（32種・発見年順）</h2>
+    <div class="overflow-x-auto">
+      <table class="text-xs w-full">
+        <thead class="bg-zinc-100">
+          <tr><th class="px-2 py-1 text-left">記号</th><th class="px-2 py-1 text-left">名前</th><th class="px-2 py-1 text-left">発見年</th><th class="px-2 py-1 text-left">発見者</th><th class="px-2 py-1 text-left">時代</th></tr>
+        </thead>
+        <tbody id="elemTable"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="text-xs text-zinc-500 text-center py-6">
+    アプリ工場 #464 ／ 元素発見の歴史データはパブリックドメイン情報。詳細は IUPAC 等の公式資料を参照。
+  </footer>
+</main>
+
+<script>
+const PREFIX = 'app-factory-464-element-year-v1:';
+
+// 元素発見データ（year は概算、ancient は -3000 等の代表値）
+// era: ancient / alchemy / c18 / c19 / modern
+const DATA = [
+  { sym:'Au', name:'金',     year:-3000, person:'古代人類',          era:'ancient' },
+  { sym:'Ag', name:'銀',     year:-3000, person:'古代人類',          era:'ancient' },
+  { sym:'Cu', name:'銅',     year:-9000, person:'古代人類',          era:'ancient' },
+  { sym:'Fe', name:'鉄',     year:-1500, person:'古代人類',          era:'ancient' },
+  { sym:'Pb', name:'鉛',     year:-7000, person:'古代人類',          era:'ancient' },
+  { sym:'Sn', name:'スズ',   year:-3500, person:'古代人類',          era:'ancient' },
+  { sym:'Hg', name:'水銀',   year:-1500, person:'古代人類',          era:'ancient' },
+  { sym:'S',  name:'硫黄',   year:-2000, person:'古代人類',          era:'ancient' },
+  { sym:'C',  name:'炭素',   year:-3750, person:'古代人類',          era:'ancient' },
+  { sym:'P',  name:'リン',   year:1669,  person:'ヘニッヒ・ブラント', era:'alchemy' },
+  { sym:'As', name:'ヒ素',   year:1250,  person:'アルベルトゥス・マグヌス', era:'alchemy' },
+  { sym:'Sb', name:'アンチモン', year:1540, person:'バシリウス・ヴァレンティヌス（伝）', era:'alchemy' },
+  { sym:'H',  name:'水素',   year:1766,  person:'ヘンリー・キャヴェンディッシュ', era:'c18' },
+  { sym:'N',  name:'窒素',   year:1772,  person:'ダニエル・ラザフォード', era:'c18' },
+  { sym:'O',  name:'酸素',   year:1774,  person:'カール・シェーレ／J.プリーストリー', era:'c18' },
+  { sym:'Cl', name:'塩素',   year:1774,  person:'カール・シェーレ',  era:'c18' },
+  { sym:'Mn', name:'マンガン', year:1774,  person:'ヨハン・ガーン',    era:'c18' },
+  { sym:'U',  name:'ウラン', year:1789,  person:'M.H.クラプロート',  era:'c18' },
+  { sym:'Ti', name:'チタン', year:1791,  person:'ウィリアム・グレゴール', era:'c18' },
+  { sym:'Na', name:'ナトリウム', year:1807, person:'ハンフリー・デービー', era:'c19' },
+  { sym:'K',  name:'カリウム', year:1807,  person:'ハンフリー・デービー', era:'c19' },
+  { sym:'Ca', name:'カルシウム', year:1808, person:'ハンフリー・デービー', era:'c19' },
+  { sym:'Mg', name:'マグネシウム', year:1808, person:'ハンフリー・デービー', era:'c19' },
+  { sym:'Si', name:'ケイ素', year:1824,  person:'J.J.ベルセリウス',  era:'c19' },
+  { sym:'Al', name:'アルミニウム', year:1825, person:'H.C.エルステッド', era:'c19' },
+  { sym:'Br', name:'臭素',   year:1826,  person:'アントワーヌ・バラール', era:'c19' },
+  { sym:'He', name:'ヘリウム', year:1868, person:'P.ジャンサン／N.ロッキャー', era:'c19' },
+  { sym:'Ra', name:'ラジウム', year:1898, person:'マリ＆ピエール・キュリー', era:'c19' },
+  { sym:'Po', name:'ポロニウム', year:1898, person:'マリ＆ピエール・キュリー', era:'c19' },
+  { sym:'Pu', name:'プルトニウム', year:1940, person:'G.シーボーグ ら',  era:'modern' },
+  { sym:'Am', name:'アメリシウム', year:1944, person:'G.シーボーグ ら', era:'modern' },
+  { sym:'Og', name:'オガネソン', year:2002, person:'JINR / LLNL 共同チーム', era:'modern' },
+];
+
+const ERA_LABEL = {
+  ancient:'古代（〜紀元前）',
+  alchemy:'錬金術時代（〜1700）',
+  c18:'18世紀（1701-1800）',
+  c19:'19世紀（1801-1900）',
+  modern:'20-21世紀（1901-）',
+};
+
+const $ = id => document.getElementById(id);
+const state = { history:[], current:null };
+
+function load() {
+  try { const raw = localStorage.getItem(PREFIX+'history'); if (raw) state.history = JSON.parse(raw) || []; } catch(e){}
+}
+function save() {
+  try { localStorage.setItem(PREFIX+'history', JSON.stringify(state.history.slice(-30))); } catch(e){}
+}
+
+function renderStats() {
+  const total = state.history.length;
+  const correct = state.history.filter(Boolean).length;
+  $('s-total').textContent = total;
+  $('s-correct').textContent = correct;
+  $('s-rate').textContent = total ? Math.round(correct/total*100) + '%' : '-';
+}
+
+function renderTable() {
+  const tbody = $('elemTable');
+  tbody.innerHTML = '';
+  const sorted = DATA.slice().sort((a,b) => a.year - b.year);
+  sorted.forEach(d => {
+    const tr = document.createElement('tr');
+    tr.className = 'border-b border-zinc-100';
+    const yearStr = d.year < 0 ? '紀元前' + Math.abs(d.year) + '年頃' : d.year + '年';
+    tr.innerHTML = `<td class="px-2 py-1 font-mono font-bold">${d.sym}</td><td class="px-2 py-1">${d.name}</td><td class="px-2 py-1">${yearStr}</td><td class="px-2 py-1">${d.person}</td><td class="px-2 py-1 text-zinc-500">${ERA_LABEL[d.era]}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function renderTimeline() {
+  const tl = $('timeline');
+  tl.innerHTML = '';
+  const tip = $('tooltip');
+  // 軸: -10000 〜 2010
+  const xMin = -10000, xMax = 2010;
+  const width = 700; // CSS min-width に合わせ実描画は flex で広がる
+  // 目盛
+  const ticks = [-10000, -5000, 0, 1000, 1500, 1700, 1800, 1900, 2000];
+  ticks.forEach(t => {
+    const x = ((t - xMin) / (xMax - xMin)) * 100;
+    const line = document.createElement('div');
+    line.className = 'absolute top-0 bottom-0 border-l border-zinc-200';
+    line.style.left = x + '%';
+    tl.appendChild(line);
+    const lbl = document.createElement('div');
+    lbl.className = 'absolute text-[10px] text-zinc-500';
+    lbl.style.left = x + '%';
+    lbl.style.bottom = '-18px';
+    lbl.style.transform = 'translateX(-50%)';
+    lbl.textContent = t < 0 ? '紀元前' + Math.abs(t) : t + '';
+    tl.appendChild(lbl);
+  });
+  // 点
+  DATA.forEach((d, i) => {
+    const x = ((d.year - xMin) / (xMax - xMin)) * 100;
+    const y = 10 + (i % 8) * 14; // 縦に重ならないようずらす
+    const dot = document.createElement('div');
+    dot.className = 'absolute w-3 h-3 rounded-full border border-white';
+    dot.style.left = x + '%';
+    dot.style.top = y + 'px';
+    dot.style.transform = 'translate(-50%, -50%)';
+    const colorMap = { ancient:'#a16207', alchemy:'#92400e', c18:'#1d4ed8', c19:'#15803d', modern:'#9333ea' };
+    dot.style.background = colorMap[d.era];
+    dot.title = `${d.sym} ${d.name} ${d.year<0?'紀元前'+Math.abs(d.year):d.year} ${d.person}`;
+    dot.onmouseenter = (e) => {
+      tip.textContent = `${d.sym} ${d.name} / ${d.year<0?'紀元前'+Math.abs(d.year)+'年頃':d.year+'年'} / ${d.person}`;
+      tip.classList.remove('hidden');
+    };
+    dot.onmousemove = (e) => {
+      tip.style.left = (e.pageX + 10) + 'px';
+      tip.style.top = (e.pageY + 10) + 'px';
+    };
+    dot.onmouseleave = () => tip.classList.add('hidden');
+    tl.appendChild(dot);
+  });
+}
+
+function filteredPool() {
+  const era = $('era').value;
+  if (era === 'all') return DATA.slice();
+  return DATA.filter(d => d.era === era);
+}
+
+function newQuestion() {
+  const pool = filteredPool();
+  $('feedback').textContent = '';
+  if (!pool.length) {
+    $('qText').textContent = '該当元素なし。フィルタを緩めてください。';
+    $('qSub').textContent = ''; $('choices').innerHTML = '';
+    return;
+  }
+  const d = pool[Math.floor(Math.random()*pool.length)];
+  const mode = $('mode').value;
+  let qText='', qSub='', choices=[], answer='';
+  if (mode === 'elem2era') {
+    qText = `元素「${d.name}（${d.sym}）」の発見時代は？`;
+    qSub = '5 時代区分から 4 択で選んでください。';
+    const all = ['ancient','alchemy','c18','c19','modern'];
+    // 正解 + ハズレ3つ
+    const wrongs = all.filter(e => e !== d.era).sort(()=>Math.random()-0.5).slice(0,3);
+    choices = [d.era, ...wrongs].sort(()=>Math.random()-0.5).map(e => ERA_LABEL[e]);
+    answer = ERA_LABEL[d.era];
+  } else if (mode === 'elem2person') {
+    qText = `元素「${d.name}（${d.sym}）」の主な発見者は？`;
+    qSub = '発見年: ' + (d.year<0?'紀元前'+Math.abs(d.year)+'年頃':d.year+'年');
+    const wrongs = DATA.filter(x => x.person !== d.person)
+      .map(x=>x.person)
+      .filter((v,i,a)=>a.indexOf(v)===i)
+      .sort(()=>Math.random()-0.5).slice(0,3);
+    choices = [d.person, ...wrongs].sort(()=>Math.random()-0.5);
+    answer = d.person;
+  } else {
+    // year2elem
+    const yearStr = d.year<0 ? '紀元前' + Math.abs(d.year) + '年頃' : d.year + '年';
+    qText = `「${yearStr}」に発見された元素は？`;
+    qSub = '発見者ヒント: ' + d.person;
+    const wrongs = DATA.filter(x => x.sym !== d.sym).sort(()=>Math.random()-0.5).slice(0,3);
+    choices = [d, ...wrongs].sort(()=>Math.random()-0.5).map(x => `${x.name}（${x.sym}）`);
+    answer = `${d.name}（${d.sym}）`;
+  }
+  $('qText').textContent = qText;
+  $('qSub').textContent = qSub;
+  const cont = $('choices');
+  cont.innerHTML = '';
+  choices.forEach(c => {
+    const b = document.createElement('button');
+    b.className = 'text-left px-3 py-2 rounded border hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-amber-400';
+    b.setAttribute('role','radio'); b.setAttribute('aria-checked','false');
+    b.textContent = c;
+    b.onclick = () => answerClick(c, answer, b, d);
+    cont.appendChild(b);
+  });
+  state.current = { d, mode, answer };
+}
+
+function answerClick(picked, answer, btn, d) {
+  const buttons = $('choices').querySelectorAll('button');
+  buttons.forEach(b => { b.disabled = true; b.classList.add('opacity-80'); });
+  const ok = picked === answer;
+  const yearStr = d.year<0 ? '紀元前' + Math.abs(d.year) + '年頃' : d.year + '年';
+  if (ok) {
+    btn.classList.add('bg-emerald-100','border-emerald-400');
+    $('feedback').textContent = `正解！ ${d.name}（${d.sym}）は ${yearStr}・${d.person}・${ERA_LABEL[d.era]}。`;
+    $('feedback').className = 'mt-3 text-sm text-emerald-700';
+  } else {
+    btn.classList.add('bg-rose-100','border-rose-400');
+    buttons.forEach(b => { if (b.textContent === answer) b.classList.add('bg-emerald-100','border-emerald-400'); });
+    $('feedback').textContent = `不正解。正解: ${answer}。 ${d.name}（${d.sym}）/ ${yearStr} / ${d.person} / ${ERA_LABEL[d.era]}。`;
+    $('feedback').className = 'mt-3 text-sm text-rose-700';
+  }
+  state.history.push(ok);
+  if (state.history.length > 30) state.history = state.history.slice(-30);
+  save();
+  renderStats();
+}
+
+function resetHist() {
+  if (!confirm('履歴をクリアしますか？')) return;
+  state.history = [];
+  save(); renderStats();
+}
+
+$('newQ').onclick = newQuestion;
+$('resetHist').onclick = resetHist;
+$('era').onchange = newQuestion;
+$('mode').onchange = newQuestion;
+
+load();
+renderStats();
+renderTable();
+renderTimeline();
+newQuestion();
+</script>
+</body>
+</html>
